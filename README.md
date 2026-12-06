@@ -17,18 +17,23 @@ pip install -r requirments.txt
 ```
 # Using
 
-make sure you modify the correct parameters for the DB for it to actaully work
+make sure you modify the correct parameters for the DB for it to actually work
 
-shown below
+>[!Important]
+>Set make sure to set your root password running the following command 
+> ```
+> export PASSWORD=<Insert Your Password Here>
+>```
+> Remember you will have to run this command every new terminal session unless permanently saved
+
+# Frontend
+
+A React + Vite UI lives in `frontend/`. With `app.py` running:
+
 ```
-DB_CONFIG = {
-    "host": "localhost",
-    "port": 3306,
-    "user": "root",
-    "password": "",
-    "database": "bookstore",
-    "charset": "utf8mb4",
-    "cursorclass": pymysql.cursors.DictCursor,
-    "autocommit": False,
-}
+cd frontend
+npm install
+npm run dev
 ```
+
+then open http://localhost:5173. See `frontend/README.md` for details.

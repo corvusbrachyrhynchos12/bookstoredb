@@ -34,11 +34,12 @@ from werkzeug.exceptions import HTTPException
 # --------------------------------------------------------------------------- #
 # Config — override any of these with environment variables
 # --------------------------------------------------------------------------- #
+
 DB_CONFIG = {
     "host": "localhost",
     "port": 3306,
     "user": "root",
-    "password": "",
+    "password": os.environ.get("PASSWORD"),
     "database": "bookstore",
     "charset": "utf8mb4",
     "cursorclass": pymysql.cursors.DictCursor,
