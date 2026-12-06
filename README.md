@@ -13,7 +13,7 @@ source .venv/bin/activate
 # Install dependancies
 
 ```
-pip install -r requirments.txt
+pip install -r requirements.txt
 ```
 # Using
 
