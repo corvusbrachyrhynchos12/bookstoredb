@@ -17,6 +17,14 @@ function RefCell({ col, value }) {
   return <a href={href(col.ref, { [target.pk]: value })}>{label}</a>
 }
 
+// Header and body cells share this so a column always lines up. Only amounts are
+// right-aligned; IDs, phone numbers and ZIP codes are identifiers, not quantities.
+function columnClass(col) {
+  if (col.type === 'float') return 'num'
+  if (col.type === 'blob') return 'mono truncate'
+  return undefined
+}
+
 function Cell({ col, value }) {
   if (value === null || value === undefined) return <span className="null">NULL</span>
   if (col.ref) return <RefCell col={col} value={value} />
@@ -95,75 +103,74 @@ export default function ResourceView({ resource, filters }) {
         </div>
       </header>
 
-      <FilterBar key={resource} resource={resource} filters={filters} />
-
       <ErrorBox error={error} />
 
-      <div className={`table-wrap${loading ? ' is-loading' : ''}`}>
-        <table>
-          <thead>
-            <tr>
-              {columns.map(([name, col]) => (
-                <th key={name} className={col.type === 'int' || col.type === 'float' ? 'num' : undefined}>
-                  {col.label}
-                </th>
-              ))}
-              <th aria-label="Actions" />
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => (
-              <tr key={row[spec.pk]}>
-                {columns.map(([name, col]) => (
-                  <td key={name} className={[
-                    (col.type === 'int' || col.type === 'float') && !col.ref ? 'num' : '',
-                    col.type === 'blob' || name === spec.pk ? 'mono' : '',
-                  ].join(' ').trim() || undefined}>
-                    <Cell col={col} value={row[name]} />
-                  </td>
-                ))}
-                <td className="row-actions">
-                  <button type="button" className="link-button" onClick={() => setEditing({ row })}>Edit</button>
-                  <button type="button" className="link-button danger" onClick={() => {
-                    setDeleteError(null)
-                    setDeleting(row)
-                  }}>Delete</button>
-                </td>
-              </tr>
-            ))}
-            {!loading && !error && rows.length === 0 && (
-              <tr>
-                <td colSpan={columns.length + 1} className="empty">
-                  {page > 0 ? 'No more rows.' : Object.keys(filters).length ? 'No rows match these filters.' : `No ${spec.label.toLowerCase()} yet.`}
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
+      <div className="panel">
+        <FilterBar key={resource} resource={resource} filters={filters} />
 
-      <footer className="pager">
-        <span className="muted">
-          {rows.length > 0 ? `Rows ${first}–${first + rows.length - 1}` : loading ? 'Loading…' : ''}
-        </span>
-        <label className="muted">
-          Per page{' '}
-          <select value={pageSize} onChange={(e) => {
-            setPageSize(Number(e.target.value))
-            setPage(0)
-          }}>
-            {PAGE_SIZES.map((n) => <option key={n} value={n}>{n}</option>)}
-          </select>
-        </label>
-        <div className="actions">
-          <button type="button" className="button" disabled={page === 0 || loading} onClick={() => setPage((p) => p - 1)}>
-            ← Prev
-          </button>
-          <button type="button" className="button" disabled={!hasNext || loading} onClick={() => setPage((p) => p + 1)}>
-            Next →
-          </button>
+        <div className={`table-wrap${loading ? ' is-loading' : ''}`}>
+          <table>
+            <thead>
+              <tr>
+                {columns.map(([name, col]) => (
+                  <th key={name} className={columnClass(col)}>
+                    {col.label}
+                  </th>
+                ))}
+                <th className="row-actions">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row) => (
+                <tr key={row[spec.pk]}>
+                  {columns.map(([name, col]) => (
+                    <td key={name} className={columnClass(col)}>
+                      <Cell col={col} value={row[name]} />
+                    </td>
+                  ))}
+                  <td className="row-actions">
+                    <button type="button" className="button small" onClick={() => setEditing({ row })}>Edit</button>
+                    <button type="button" className="button small danger-outline" onClick={() => {
+                      setDeleteError(null)
+                      setDeleting(row)
+                    }}>Delete</button>
+                  </td>
+                </tr>
+              ))}
+              {!error && rows.length === 0 && (
+                <tr>
+                  <td colSpan={columns.length + 1} className="empty">
+                    {loading ? 'Loading…' : page > 0 ? 'No more rows.' : Object.keys(filters).length ? 'No rows match these filters.' : `No ${spec.label.toLowerCase()} yet.`}
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
         </div>
-      </footer>
+
+        <footer className="pager">
+          <span className="muted">
+            {rows.length > 0 ? `Rows ${first}–${first + rows.length - 1}` : ''}
+          </span>
+          <label className="muted">
+            Per page{' '}
+            <select value={pageSize} onChange={(e) => {
+              setPageSize(Number(e.target.value))
+              setPage(0)
+            }}>
+              {PAGE_SIZES.map((n) => <option key={n} value={n}>{n}</option>)}
+            </select>
+          </label>
+          <div className="actions">
+            <button type="button" className="button" disabled={page === 0 || loading} onClick={() => setPage((p) => p - 1)}>
+              ← Prev
+            </button>
+            <button type="button" className="button" disabled={!hasNext || loading} onClick={() => setPage((p) => p + 1)}>
+              Next →
+            </button>
+          </div>
+        </footer>
+      </div>
 
       {editing && (
         <RowForm

@@ -50,7 +50,7 @@ export default function FilterBar({ resource, filters }) {
             </span>
           ))}
           {active.length > 1 && (
-            <button type="button" className="link-button" onClick={() => navigate(resource, {})}>Clear all</button>
+            <button type="button" className="button small" onClick={() => navigate(resource, {})}>Clear all</button>
           )}
         </div>
       )}
