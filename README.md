@@ -2,7 +2,7 @@
 ## To create
 In the working directory for the project
 ```
-pythom -m venv .venv
+python -m venv .venv
 ```
 
 ## Use it
