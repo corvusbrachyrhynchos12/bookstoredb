@@ -1,22 +1,16 @@
 // Mirrors RESOURCES in ../app.py. Column types decide which input each form field uses;
 // `ref` points a foreign-key column at the resource it references.
+// Primary keys are never shown; `labelFrom` lists the columns that name a record instead.
+// books is left out: its only column is the primary key. purchase and transaction
+// are left out because the shopping cart pages write and read them.
 export const RESOURCES = {
-  books: {
-    table: 'books',
-    label: 'Books',
-    singular: 'book',
-    pk: 'id',
-    pkGenerated: true,
-    columns: {
-      id: { type: 'str', nullable: false, label: 'ID' },
-    },
-  },
   branches: {
     table: 'branch',
     label: 'Branches',
     singular: 'branch',
+    labelFrom: ['location_city'],
+    description: 'Store locations.',
     pk: 'branch_id',
-    display: 'location_city',
     columns: {
       branch_id: { type: 'int', nullable: false, label: 'ID' },
       location_Address: { type: 'str', nullable: true, label: 'Address' },
@@ -29,6 +23,10 @@ export const RESOURCES = {
     table: 'vendor',
     label: 'Vendors',
     singular: 'vendor',
+    labelFrom: ['contract_start', 'contract_end'],
+    labelPrefix: 'Contract ',
+    labelSep: ' to ',
+    description: 'Suppliers and their contract dates.',
     pk: 'vendor_id',
     columns: {
       vendor_id: { type: 'int', nullable: false, label: 'ID' },
@@ -41,8 +39,9 @@ export const RESOURCES = {
     table: 'employee',
     label: 'Employees',
     singular: 'employee',
+    labelFrom: ['employee_name'],
+    description: 'Staff, their branch and supervisor.',
     pk: 'employee_id',
-    display: 'employee_name',
     columns: {
       employee_id: { type: 'int', nullable: false, label: 'ID' },
       employee_name: { type: 'str', nullable: true, label: 'Name' },
@@ -50,7 +49,7 @@ export const RESOURCES = {
       phone_number: { type: 'int', nullable: true, label: 'Phone' },
       salary: { type: 'float', nullable: true, label: 'Salary' },
       start_date: { type: 'date', nullable: true, label: 'Start date' },
-      position_id: { type: 'int', nullable: true, label: 'Position ID' },
+      position_id: { type: 'int', nullable: true, label: 'Position code' },
       supervisor_id: { type: 'int', nullable: true, label: 'Supervisor', ref: 'employees' },
     },
   },
@@ -58,8 +57,9 @@ export const RESOURCES = {
     table: 'product',
     label: 'Products',
     singular: 'product',
+    labelFrom: ['display_name'],
+    description: 'Items the store sells, with price and vendor.',
     pk: 'product_serial',
-    display: 'display_name',
     columns: {
       product_serial: { type: 'int', nullable: false, label: 'Serial' },
       display_name: { type: 'str', nullable: true, label: 'Name' },
@@ -69,8 +69,10 @@ export const RESOURCES = {
   },
   'product-instances': {
     table: 'product_instance',
-    label: 'Product instances',
-    singular: 'product instance',
+    label: 'Inventory',
+    singular: 'inventory item',
+    labelFrom: ['product_serial', 'branch_id', 'stock_date'],
+    description: 'Every copy assigned to a branch, including ones already sold.',
     pk: 'product_id',
     columns: {
       product_id: { type: 'int', nullable: false, label: 'ID' },
@@ -79,33 +81,25 @@ export const RESOURCES = {
       product_serial: { type: 'int', nullable: true, label: 'Product', ref: 'products' },
     },
   },
-  purchases: {
-    table: 'purchase',
-    label: 'Purchases',
-    singular: 'purchase',
-    pk: 'purchase_id',
-    columns: {
-      purchase_id: { type: 'int', nullable: false, label: 'ID' },
-      payment_type: { type: 'int', nullable: true, label: 'Payment type' },
-      timestamp: { type: 'datetime', nullable: true, label: 'Timestamp' },
-      cashier_id: { type: 'int', nullable: true, label: 'Cashier', ref: 'employees' },
-      product_serial: { type: 'int', nullable: true, label: 'Product', ref: 'products' },
-    },
-  },
-  transactions: {
-    table: 'transaction',
-    label: 'Transactions',
-    singular: 'transaction',
-    pk: 'transaction_number',
-    columns: {
-      transaction_number: { type: 'int', nullable: false, label: 'ID' },
-      purchase_id: { type: 'int', nullable: false, label: 'Purchase', ref: 'purchases' },
-      product_id: { type: 'int', nullable: true, label: 'Product instance', ref: 'product-instances' },
-    },
-  },
 }
 
 export const DEFAULT_RESOURCE = 'branches'
+
+export const EMPTY_CART = { cashierId: '', paymentType: '', items: {} } // items: product_serial -> quantity
+
+// Pages that aren't a single table.
+export const SHOP_PAGES = { checkout: 'New sale', sales: 'Sales history' }
+
+export const money = (amount) => Number(amount).toLocaleString(undefined, { style: 'currency', currency: 'USD' })
+
+// The database stores payment types as bare numbers; rename these once their meaning is known.
+export const PAYMENT_TYPES = { 1: 'Type 1', 2: 'Type 2', 3: 'Type 3', 4: 'Type 4' }
+
+// Every column except the primary key.
+export function visibleColumns(resource) {
+  const { columns, pk } = RESOURCES[resource]
+  return Object.entries(columns).filter(([name]) => name !== pk)
+}
 
 // Form value (always a string) -> JSON value the API accepts.
 export function toApiValue(col, raw) {
