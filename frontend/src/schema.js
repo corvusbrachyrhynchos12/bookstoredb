@@ -18,7 +18,7 @@ export const RESOURCES = {
     pk: 'branch_id',
     display: 'location_city',
     columns: {
-      branch_id: { type: 'int', nullable: false, label: 'Branch ID' },
+      branch_id: { type: 'int', nullable: false, label: 'ID' },
       location_Address: { type: 'str', nullable: true, label: 'Address' },
       location_city: { type: 'str', nullable: true, label: 'City' },
       location_zip: { type: 'int', nullable: true, label: 'ZIP' },
@@ -31,7 +31,7 @@ export const RESOURCES = {
     singular: 'vendor',
     pk: 'vendor_id',
     columns: {
-      vendor_id: { type: 'int', nullable: false, label: 'Vendor ID' },
+      vendor_id: { type: 'int', nullable: false, label: 'ID' },
       contract_start: { type: 'date', nullable: true, label: 'Contract start' },
       contract_end: { type: 'date', nullable: true, label: 'Contract end' },
       contract_file_hash: { type: 'blob', nullable: true, label: 'Contract file hash' },
@@ -44,7 +44,7 @@ export const RESOURCES = {
     pk: 'employee_id',
     display: 'employee_name',
     columns: {
-      employee_id: { type: 'int', nullable: false, label: 'Employee ID' },
+      employee_id: { type: 'int', nullable: false, label: 'ID' },
       employee_name: { type: 'str', nullable: true, label: 'Name' },
       branch_id: { type: 'int', nullable: true, label: 'Branch', ref: 'branches' },
       phone_number: { type: 'int', nullable: true, label: 'Phone' },
@@ -73,7 +73,7 @@ export const RESOURCES = {
     singular: 'product instance',
     pk: 'product_id',
     columns: {
-      product_id: { type: 'int', nullable: false, label: 'Product ID' },
+      product_id: { type: 'int', nullable: false, label: 'ID' },
       stock_date: { type: 'date', nullable: true, label: 'Stock date' },
       branch_id: { type: 'int', nullable: true, label: 'Branch', ref: 'branches' },
       product_serial: { type: 'int', nullable: true, label: 'Product', ref: 'products' },
@@ -85,7 +85,7 @@ export const RESOURCES = {
     singular: 'purchase',
     pk: 'purchase_id',
     columns: {
-      purchase_id: { type: 'int', nullable: false, label: 'Purchase ID' },
+      purchase_id: { type: 'int', nullable: false, label: 'ID' },
       payment_type: { type: 'int', nullable: true, label: 'Payment type' },
       timestamp: { type: 'datetime', nullable: true, label: 'Timestamp' },
       cashier_id: { type: 'int', nullable: true, label: 'Cashier', ref: 'employees' },
@@ -98,7 +98,7 @@ export const RESOURCES = {
     singular: 'transaction',
     pk: 'transaction_number',
     columns: {
-      transaction_number: { type: 'int', nullable: false, label: 'Transaction #' },
+      transaction_number: { type: 'int', nullable: false, label: 'ID' },
       purchase_id: { type: 'int', nullable: false, label: 'Purchase', ref: 'purchases' },
       product_id: { type: 'int', nullable: true, label: 'Product instance', ref: 'product-instances' },
     },
