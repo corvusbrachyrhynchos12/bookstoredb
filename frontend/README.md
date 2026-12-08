@@ -35,5 +35,6 @@ BACKEND_URL=http://127.0.0.1:8000 npm run dev
 - `src/components/ResourceView.jsx` is the table page; `RowForm.jsx` is the create/edit dialog.
 - `src/components/Checkout.jsx` is the shopping cart and `SalesHistory.jsx` lists past sales. Checkout
   writes one `purchase` row per product and one `transaction` row per copy (`POST /api/checkout`).
-- Payment types are plain numbers in the database; name them in `PAYMENT_TYPES` in `src/schema.js`.
+- Payment types are numbers in the database; `PAYMENT_TYPES` in `src/schema.js` maps them to names
+  (1 Cash, 2 Card, 3 Check, 4 PayPal).
 - The current table and filters live in the URL hash (`#/employees?branch_id=2`).

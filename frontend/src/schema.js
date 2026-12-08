@@ -92,8 +92,8 @@ export const SHOP_PAGES = { checkout: 'New sale', sales: 'Sales history' }
 
 export const money = (amount) => Number(amount).toLocaleString(undefined, { style: 'currency', currency: 'USD' })
 
-// The database stores payment types as bare numbers; rename these once their meaning is known.
-export const PAYMENT_TYPES = { 1: 'Type 1', 2: 'Type 2', 3: 'Type 3', 4: 'Type 4' }
+// The database stores payment types as numbers; these are the names shown for them.
+export const PAYMENT_TYPES = { 1: 'Cash', 2: 'Card', 3: 'Check', 4: 'PayPal' }
 
 // Every column except the primary key.
 export function visibleColumns(resource) {
