@@ -1,21 +1,6 @@
-# Docker
 
-Runs the database, API and UI together:
-
-```
-export PASSWORD=<pick a database password>
-docker compose up --build
-```
-
-then open http://localhost:8081. The database starts empty. To copy in data from a dump of your own database:
-
-```
-docker compose exec -T db sh -c 'mariadb -u "$MARIADB_USER" -p"$MARIADB_PASSWORD" bookstore' < dump.sql
-docker compose exec -T db sh -c 'mariadb -u "$MARIADB_USER" -p"$MARIADB_PASSWORD" bookstore' < migrations/001_auto_increment.sql
-```
-
-The second command restores auto-increment keys if the dump predates the migration.
-`docker compose down` keeps the data; `docker compose down -v` deletes it.
+# Quick interaction
+http://172.234.20.94:8081/
 
 # Create A virtual enviroment
 ## To create
