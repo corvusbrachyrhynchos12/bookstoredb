@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { api } from '../api'
 import { invalidate, useLookup } from '../lookup'
 import { href } from '../route'
-import { RESOURCES, formatCell } from '../schema'
+import { RESOURCES, formatCell, visibleColumns } from '../schema'
 import ErrorBox from './ErrorBox'
 import FilterBar from './FilterBar'
 import Modal from './Modal'
@@ -11,10 +11,10 @@ import RowForm from './RowForm'
 const PAGE_SIZES = [25, 50, 100, 250]
 
 function RefCell({ col, value }) {
-  const { options } = useLookup(col.ref)
+  const { options, error } = useLookup(col.ref)
   const target = RESOURCES[col.ref]
-  const label = options?.find((o) => o.id === value)?.label ?? String(value)
-  return <a href={href(col.ref, { [target.pk]: value })}>{label}</a>
+  const label = options?.find((o) => o.id === value)?.label
+  return <a href={href(col.ref, { [target.pk]: value })}>{label ?? (options || error ? 'View record' : '…')}</a>
 }
 
 // Header and body cells share this so a column always lines up. Only amounts are
@@ -26,14 +26,16 @@ function columnClass(col) {
 }
 
 function Cell({ col, value }) {
-  if (value === null || value === undefined) return <span className="null">NULL</span>
+  if (value === null || value === undefined) return <span className="null" title="No value">—</span>
   if (col.ref) return <RefCell col={col} value={value} />
   return formatCell(col, value)
 }
 
 export default function ResourceView({ resource, filters }) {
   const spec = RESOURCES[resource]
-  const columns = Object.entries(spec.columns)
+  const columns = visibleColumns(resource)
+  const { options: names } = useLookup(resource)
+  const nameOf = (row) => names?.find((o) => o.id === row[spec.pk])?.label
 
   const [pageSize, setPageSize] = useState(50)
   const [page, setPage] = useState(0)
@@ -66,15 +68,17 @@ export default function ResourceView({ resource, filters }) {
     return () => clearTimeout(t)
   }, [notice])
 
-  const reload = () => setReloadKey((k) => k + 1)
+  const reload = () => {
+    invalidate()
+    setReloadKey((k) => k + 1)
+  }
 
   async function confirmDelete() {
     const id = deleting[spec.pk]
     try {
       await api.remove(resource, id)
-      invalidate(resource)
       setDeleting(null)
-      setNotice(`Deleted ${spec.singular} ${id}`)
+      setNotice(`Deleted ${spec.singular}`)
       reload()
     } catch (err) {
       setDeleteError(err)
@@ -90,10 +94,7 @@ export default function ResourceView({ resource, filters }) {
       <header className="resource-header">
         <div>
           <h1>{spec.label}</h1>
-          <p className="muted">
-            Table <code>{spec.table}</code> · primary key{' '}
-            <code>{spec.pk}</code>
-          </p>
+          <p className="muted">{spec.description}</p>
         </div>
         <div className="actions">
           <button type="button" className="button" onClick={reload} disabled={loading}>Refresh</button>
@@ -176,9 +177,10 @@ export default function ResourceView({ resource, filters }) {
         <RowForm
           resource={resource}
           row={editing.row}
+          name={editing.row && nameOf(editing.row)}
           onClose={() => setEditing(null)}
-          onSaved={(saved) => {
-            setNotice(`${editing.row ? 'Saved' : 'Created'} ${spec.singular} ${saved[spec.pk]}`)
+          onSaved={() => {
+            setNotice(`${editing.row ? 'Saved' : 'Created'} ${spec.singular}`)
             setEditing(null)
             reload()
           }}
@@ -187,7 +189,7 @@ export default function ResourceView({ resource, filters }) {
 
       {deleting && (
         <Modal
-          title={`Delete ${spec.singular} ${deleting[spec.pk]}?`}
+          title={`Delete ${nameOf(deleting) ?? `this ${spec.singular}`}?`}
           onClose={() => setDeleting(null)}
           onSubmit={confirmDelete}
           footer={

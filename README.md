@@ -30,6 +30,14 @@ make sure you modify the correct parameters for the DB for it to actually work
 >```
 > Remember you will have to run this command every new terminal session unless permanently saved
 
+# Database migration
+
+Primary keys are auto-incremented by the database. On an existing database, run this once:
+
+```
+mariadb -u root -p bookstore < migrations/001_auto_increment.sql
+```
+
 # Frontend
 
 A React + Vite UI lives in `frontend/`. With `app.py` running:

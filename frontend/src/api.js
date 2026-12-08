@@ -50,4 +50,7 @@ export const api = {
   create: (resource, fields) => request('POST', resource, fields),
   update: (resource, id, fields) => request('PATCH', `${resource}/${enc(id)}`, fields),
   remove: (resource, id) => request('DELETE', `${resource}/${enc(id)}`),
+  stock: (branchId) => request('GET', `shop/stock?branch_id=${enc(branchId)}`),
+  sales: () => request('GET', 'shop/sales'),
+  checkout: (cart) => request('POST', 'checkout', cart),
 }

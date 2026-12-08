@@ -1,0 +1,45 @@
+services:
+  db:
+    build:
+      context: .
+      dockerfile: db/Dockerfile
+    environment:
+      MARIADB_DATABASE: bookstore
+      MARIADB_USER: bookstore
+      MARIADB_PASSWORD: ${PASSWORD:?run export PASSWORD=... first}
+      MARIADB_RANDOM_ROOT_PASSWORD: "1"
+      TZ: ${TZ:-UTC}
+    ports:
+      - "127.0.0.1:3307:3306"   # for DBeaver and other database tools
+    volumes:
+      - db-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  backend:
+    build: .
+    environment:
+      DB_HOST: db
+      DB_USER: bookstore
+      DB_PASSWORD: ${PASSWORD}
+      DB_NAME: bookstore
+      TZ: ${TZ:-UTC}   # sale timestamps use this
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  frontend:
+    build: ./frontend
+    ports:
+      - "8081:80"
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+volumes:
+  db-data:

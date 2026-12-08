@@ -13,11 +13,16 @@ Resources (all JSON):
 
 For each resource:
     GET    /api/<resource>          list rows (filter with ?column=value, page with ?limit=&offset=)
-    POST   /api/<resource>          create a row (primary key must be in the body — tables aren't AUTO_INCREMENT; books is the exception)
+    POST   /api/<resource>          create a row (primary key is optional: integer keys are AUTO_INCREMENT, books gets a UUID)
     GET    /api/<resource>/<id>     get one row
     PUT    /api/<resource>/<id>     replace a row (all NOT NULL columns required; omitted nullable columns become NULL)
     PATCH  /api/<resource>/<id>     update only the fields you send
     DELETE /api/<resource>/<id>     delete a row
+
+Shopping cart:
+    GET    /api/shop/stock?branch_id=   products at a branch with the number of unsold copies
+    POST   /api/checkout                {"cashier_id", "payment_type", "items": [{"product_serial", "quantity"}]}
+    GET    /api/shop/sales              recent purchases with names, price and quantity
 """
 
 import os
@@ -36,11 +41,11 @@ from werkzeug.exceptions import HTTPException
 # --------------------------------------------------------------------------- #
 
 DB_CONFIG = {
-    "host": "localhost",
-    "port": 3306,
-    "user": "root",
-    "password": os.environ.get("PASSWORD"),
-    "database": "bookstore",
+    "host": os.getenv("DB_HOST", "localhost"),
+    "port": int(os.getenv("DB_PORT", "3306")),
+    "user": os.getenv("DB_USER", "root"),
+    "password": os.getenv("DB_PASSWORD", os.getenv("PASSWORD")),
+    "database": os.getenv("DB_NAME", "bookstore"),
     "charset": "utf8mb4",
     "cursorclass": pymysql.cursors.DictCursor,
     "autocommit": False,
@@ -193,14 +198,14 @@ def query(sql, params=(), one=False):
 
 
 def execute(sql, params=()):
-    """Run an INSERT/UPDATE/DELETE, commit, and return affected row count."""
+    """Run an INSERT/UPDATE/DELETE, commit, and return (affected row count, last AUTO_INCREMENT id)."""
     db = get_db()
     try:
         with db.cursor() as cur:
             cur.execute(sql, params)
-            count = cur.rowcount
+            count, last_id = cur.rowcount, cur.lastrowid
         db.commit()
-        return count
+        return count, last_id
     except Exception:
         db.rollback()
         raise
@@ -368,19 +373,19 @@ def create_row(resource):
 
     missing = [
         col for col, (_, nullable) in spec["columns"].items()
-        if not nullable and col not in fields
+        if not nullable and col not in fields and col != spec["pk"]   # the database assigns it
     ]
     if missing:
         raise ApiError(400, f"Missing required field(s): {', '.join(missing)}")
 
     cols = ", ".join(f"`{c}`" for c in fields)
     placeholders = ", ".join(["%s"] * len(fields))
-    execute(
+    _, last_id = execute(
         f"INSERT INTO `{spec['table']}` ({cols}) VALUES ({placeholders})",
         tuple(fields.values()),
     )
 
-    pk_value = fields[spec["pk"]]
+    pk_value = fields.get(spec["pk"]) or last_id   # 0 also means "assign one" to MariaDB
     resp = jsonify(fetch_by_pk(spec, pk_value))
     resp.status_code = 201
     resp.headers["Location"] = url_for("get_row", resource=resource, pk_value=pk_value)
@@ -429,13 +434,127 @@ def update_row(resource, pk_value):
 def delete_row(resource, pk_value):
     spec = get_spec(resource)
     pk_value = parse_pk(spec, pk_value)
-    count = execute(
+    count, _ = execute(
         f"DELETE FROM `{spec['table']}` WHERE `{spec['pk']}` = %s",
         (pk_value,),
     )
     if count == 0:
         raise ApiError(404, f"No {spec['table']} with {spec['pk']} = {pk_value}")
     return jsonify({"deleted": {spec["pk"]: pk_value}})
+
+
+# --------------------------------------------------------------------------- #
+# Shopping cart
+#   A sale is one `purchase` row per product plus one `transaction` row per copy.
+#   A copy (product_instance) is in stock until a transaction points at it.
+# --------------------------------------------------------------------------- #
+PAYMENT_TYPES = (1, 2, 3, 4)
+
+
+@app.get("/api/shop/stock")
+def shop_stock():
+    branch_id = coerce("branch_id", request.args.get("branch_id"), "int", False)
+    return jsonify({"data": query(
+        """SELECT p.product_serial, p.display_name, p.price,
+                  CAST(SUM(NOT EXISTS (SELECT 1 FROM `transaction` t WHERE t.product_id = i.product_id)) AS INT) AS in_stock
+             FROM product_instance i JOIN product p USING (product_serial)
+            WHERE i.branch_id = %s
+            GROUP BY p.product_serial, p.display_name, p.price
+            ORDER BY p.display_name""",
+        (branch_id,),
+    )})
+
+
+@app.get("/api/shop/sales")
+def shop_sales():
+    return jsonify({"data": query(
+        """SELECT pu.purchase_id, pu.timestamp, pu.payment_type, pu.cashier_id,
+                  e.employee_name AS cashier, b.location_city AS branch,
+                  p.display_name AS product, p.price, COUNT(t.transaction_number) AS quantity
+             FROM purchase pu
+             LEFT JOIN employee e ON e.employee_id = pu.cashier_id
+             LEFT JOIN branch b ON b.branch_id = e.branch_id
+             LEFT JOIN product p ON p.product_serial = pu.product_serial
+             LEFT JOIN `transaction` t ON t.purchase_id = pu.purchase_id
+            GROUP BY pu.purchase_id
+            ORDER BY pu.timestamp DESC, pu.purchase_id DESC
+            LIMIT 500"""
+    )})
+
+
+def read_cart(body):
+    """Validate a checkout body into (cashier_id, payment_type, {product_serial: quantity})."""
+    if not isinstance(body, dict):
+        raise ApiError(400, "Request body must be a JSON object")
+    cashier_id = coerce("cashier_id", body.get("cashier_id"), "int", False)
+    payment_type = coerce("payment_type", body.get("payment_type"), "int", False)
+    if payment_type not in PAYMENT_TYPES:
+        raise ApiError(400, "Unknown payment type")
+    items = body.get("items")
+    if not isinstance(items, list) or not items or not all(isinstance(i, dict) for i in items):
+        raise ApiError(400, "The cart is empty")
+    cart = {}
+    for item in items:
+        serial = coerce("product_serial", item.get("product_serial"), "int", False)
+        quantity = coerce("quantity", item.get("quantity"), "int", False)
+        if quantity < 1:
+            raise ApiError(400, "Quantities must be at least 1")
+        cart[serial] = cart.get(serial, 0) + quantity
+    return cashier_id, payment_type, cart
+
+
+@app.post("/api/checkout")
+def checkout():
+    cashier_id, payment_type, cart = read_cart(request.get_json(silent=True))
+    now = datetime.now().replace(microsecond=0)
+    db = get_db()
+    total, count = 0, 0
+    try:
+        with db.cursor() as cur:
+            # After waiting on another register's lock, read what it committed.
+            cur.execute("SET TRANSACTION ISOLATION LEVEL READ COMMITTED")
+            cur.execute("SELECT branch_id FROM employee WHERE employee_id = %s", (cashier_id,))
+            cashier = cur.fetchone()
+            if cashier is None or cashier["branch_id"] is None:
+                raise ApiError(400, "Choose a cashier who is assigned to a branch")
+
+            for serial, quantity in sorted(cart.items()):
+                cur.execute("SELECT display_name, price FROM product WHERE product_serial = %s", (serial,))
+                product = cur.fetchone()
+                if product is None:
+                    raise ApiError(409, "A product in the cart no longer exists")
+
+                # Lock this branch's copies so two registers can't sell the same one.
+                cur.execute(
+                    "SELECT product_id FROM product_instance WHERE branch_id = %s AND product_serial = %s "
+                    "ORDER BY stock_date, product_id FOR UPDATE",
+                    (cashier["branch_id"], serial),
+                )
+                copies = [row["product_id"] for row in cur.fetchall()]
+                if copies:
+                    marks = ", ".join(["%s"] * len(copies))
+                    cur.execute(f"SELECT product_id FROM `transaction` WHERE product_id IN ({marks}) FOR UPDATE", copies)
+                    sold = {row["product_id"] for row in cur.fetchall()}
+                    copies = [c for c in copies if c not in sold]
+                if len(copies) < quantity:
+                    raise ApiError(409, f"Only {len(copies)} of '{product['display_name']}' left at this branch")
+
+                cur.execute(
+                    "INSERT INTO purchase (payment_type, `timestamp`, cashier_id, product_serial) VALUES (%s, %s, %s, %s)",
+                    (payment_type, now, cashier_id, serial),
+                )
+                purchase_id = cur.lastrowid
+                cur.executemany(
+                    "INSERT INTO `transaction` (purchase_id, product_id) VALUES (%s, %s)",
+                    [(purchase_id, copy) for copy in copies[:quantity]],
+                )
+                total += product["price"] * quantity
+                count += quantity
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    return jsonify({"items": count, "total": round(total, 2)}), 201
 
 
 # --------------------------------------------------------------------------- #
@@ -451,8 +570,7 @@ def handle_integrity_error(e):
     code = e.args[0] if e.args else None
     messages = {
         1062: "A row with that primary key already exists.",
-        1452: "A referenced row doesn't exist (foreign key check failed) — one of the *_id / product_serial "
-              "values you sent isn't in its parent table.",
+        1452: "A linked record no longer exists. Refresh and choose it again.",
         1451: "This row is still referenced by another table, so it can't be deleted or changed. "
               "Delete the rows that point to it first.",
         1048: "A required column was null.",
